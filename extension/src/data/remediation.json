@@ -1,0 +1,87 @@
+{
+  "situations": {
+    "raw_email": {
+      "title": "Plain-text customer email sent to a third party",
+      "whyItMatters": "Sending an unhashed email exposes customer PII directly in URLs, logs, browser history, proxies, and third-party servers without consent or protection.",
+      "whatToCheck": "Inspect URL query parameters, form listeners, and third-party pixels initialized near this form input.",
+      "suggestedFix": "Remove the raw email parameter immediately. If server-side conversion syncing is intentionally needed, send it only from your backend after form submission and explicit user consent."
+    },
+    "before_submit": {
+      "title": "Customer email transmitted before the user clicked Submit",
+      "whyItMatters": "This tag sent a hashed or raw email before the user agreed or submitted the form. Users who abandon a form still lose their email to trackers.",
+      "whatToCheck": "Check scripts listening to focusout/blur/input or auto-scraping <input type='email'> elements inside tag managers.",
+      "suggestedFix": "This tag sent a hashed email before the user agreed. Move it behind the consent banner or disable email matching in the tag settings."
+    },
+    "session_replay_keystrokes": {
+      "title": "Session replay captured form input while typing",
+      "whyItMatters": "Recording unmasked email fields leaks PII into session replay videos and keystroke logs even if the customer never submits the form.",
+      "whatToCheck": "Check your session replay vendor configuration (Hotjar, Clarity, FullStory, LogRocket) and inspect attributes on the <input> element.",
+      "suggestedFix": "Session replay captured the field as you typed. Mask the field with the tool's input masking option (for example a data-mask attribute or a CSS class)."
+    },
+    "hashed_email": {
+      "title": "Hashed customer email shared with third-party endpoint",
+      "whyItMatters": "SHA-256 and MD5 hashes have no secret key, so ad networks and data brokers match hashes directly against their identity graphs to identify the customer.",
+      "whatToCheck": "Audit Enhanced Conversions, Automatic Advanced Matching, or CDP identify() calls in your tag manager and frontend analytics code.",
+      "suggestedFix": "Verify legal consent before computing or sending email hashes, disable automatic form scraping in tag settings, and prefer consented server-side APIs."
+    },
+    "partial_identifier": {
+      "title": "Partial email identifier fragment observed",
+      "whyItMatters": "Even sending only the email domain or local username can leak organizational identity or correlate accounts.",
+      "whatToCheck": "Check query params or telemetry payloads reading username/company domain from input fields.",
+      "suggestedFix": "Strip partial email substrings from analytics URLs and telemetry events unless strictly necessary and authorized."
+    },
+    "first_party": {
+      "title": "First-party or affiliated destination observed",
+      "whyItMatters": "Your own origin or declared affiliated CDN/API domain received the form data—normal for form handling, provided it occurs intentionally upon Submit.",
+      "whatToCheck": "Verify whether transmission happened before Submit unexpectedly or should wait until intentional submission.",
+      "suggestedFix": "No third-party leak action needed unless an unauthorized pre-submit draft save is firing."
+    }
+  },
+  "categories": {
+    "advertising": {
+      "whyItMatters": "Ad networks use raw and hashed emails for cross-site ad targeting, conversion matching, and retargeting.",
+      "whatToCheck": "Look for Automatic Advanced Matching (Meta), Enhanced Conversions (Google Ads), or ad pixel auto-capture scripts.",
+      "suggestedFix": "Disable automatic email scraping in the ad platform UI and gate pixel triggers on explicit marketing consent and form submission."
+    },
+    "analytics": {
+      "whyItMatters": "Analytics SDKs tie user profiles and cross-session events to the customer's email identifier.",
+      "whatToCheck": "Search codebase and tag manager for identify(), setUserProperties(), or form auto-tracking plugins.",
+      "suggestedFix": "Use an internal opaque user ID instead of an email address (or hashed email) in client-side analytics calls."
+    },
+    "session_replay": {
+      "whyItMatters": "Session replay tools capture DOM mutations and keystrokes in real time across inputs unless explicitly masked.",
+      "whatToCheck": "Audit masking selectors in your session replay initialization script.",
+      "suggestedFix": "Add strict input masking rules (such as data-clarity-mask, fs-mask, or privacy CSS classes) to all PII and email inputs."
+    },
+    "social": {
+      "whyItMatters": "Social pixels sync hashed customer emails with social advertising profiles.",
+      "whatToCheck": "Check Meta Pixel, TikTok Pixel, LinkedIn Insight Tag, and Snap Pixel settings.",
+      "suggestedFix": "Turn off Automatic Advanced Matching and only send user matching data after consent via server-side Conversions API."
+    },
+    "identity_resolution": {
+      "whyItMatters": "Identity resolution scripts stitch browser cookies and device IDs together using deterministic email hashes.",
+      "whatToCheck": "Audit identity wrappers, Prebid userId modules, and tag-manager ID sync tags.",
+      "suggestedFix": "Remove deterministic email-to-ID sync tags from unconsented pages and pre-submit forms."
+    },
+    "data_broker": {
+      "whyItMatters": "Data brokers purchase, enrich, and resell email-linked behavioral profiles across unrelated companies.",
+      "whatToCheck": "Audit third-party scripts, affiliate widgets, and data-enrichment pixels loaded on checkout or lead pages.",
+      "suggestedFix": "Remove unauthorized data broker scripts and enforce strict Content-Security-Policy connect-src / script-src allowlists."
+    },
+    "payments": {
+      "whyItMatters": "Payment processors legitimately need customer email for receipts and fraud checks upon checkout submission.",
+      "whatToCheck": "Confirm email is only sent to the payment SDK after checkout initiation or Submit, not while casually browsing.",
+      "suggestedFix": "Ensure payment SDK email fields are populated only during the explicit checkout/submit step."
+    },
+    "cdn": {
+      "whyItMatters": "A CDN host should normally serve static assets, not receive personal email data in query strings or beacons.",
+      "whatToCheck": "Check whether a tracking script is hosted behind a CDN domain or caching PII inside GET URLs.",
+      "suggestedFix": "Move customer payloads out of GET URLs and verify no custom tracker endpoints share CDN hostnames."
+    },
+    "other": {
+      "whyItMatters": "An unrecognized third-party domain received your customer's test email.",
+      "whatToCheck": "Inspect the request initiator URL in Chrome DevTools to trace which third-party script or browser widget made this request.",
+      "suggestedFix": "Confirm whether this domain is an authorized vendor; if it is your own API/CDN, add it to Affiliated Domains in LEAKLENS settings—otherwise remove the integration."
+    }
+  }
+}

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEAKLENS — Case File Audit</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="case-file">
+    <!-- Persistent Header Strip: Case number, site hostname, date -->
+    <header class="top-bar">
+      <div class="header-meta">
+        <span id="case-number" class="case-tag">CASE #LL-001</span>
+        <span id="tab-hostname" class="header-host">Loading...</span>
+        <span id="case-date" class="case-date">--</span>
+      </div>
+      <nav class="screen-nav" aria-label="Case file screens">
+        <button type="button" class="nav-tab is-active" data-nav="start" aria-current="page">Start</button>
+        <button type="button" class="nav-tab" data-nav="live">Live</button>
+        <button type="button" class="nav-tab" data-nav="report">Report</button>
+        <button type="button" class="nav-tab" data-nav="evidence">Evidence</button>
+        <button type="button" class="nav-tab" data-nav="history">History</button>
+        <button type="button" class="nav-tab" data-nav="settings">Settings</button>
+      </nav>
+    </header>
+
+    <main class="case-body">
+      <div id="error-box" class="error-box" role="alert" hidden></div>
+
+      <!-- SCREEN 1: START -->
+      <section class="screen" data-screen="start" aria-labelledby="start-title">
+        <div class="hero">
+          <div class="hero-row">
+            <span class="eyebrow">CUSTOMER DATA AUDIT</span>
+            <span id="capture-stamp" class="stamp">READY</span>
+          </div>
+          <h1 id="start-title" class="headline">See where your site sends customer data.</h1>
+          <p class="subtitle">
+            Attaches local CDP telemetry to this tab, simulates realistic keystrokes with a disposable address, and flags third-party trackers before and after Submit.
+          </p>
+        </div>
+
+        <label class="permission-row" for="permission-checkbox">
+          <input id="permission-checkbox" type="checkbox" />
+          <span>I own this site or have permission to test it.</span>
+        </label>
+
+        <button id="start-btn" type="button" class="btn-primary btn-full" disabled>
+          Start trace
+        </button>
+        <p id="start-hint" class="hint-text">Tick the box above to unlock Start trace.</p>
+
+        <div class="safety-banner" role="note">
+          Use only on sites you own or have permission to test. Never type real customer data while tracing.
+        </div>
+
+        <section class="identity-box" aria-label="Synthetic test email">
+          <div class="section-head">
+            <span class="field-label">GENERATED TEST EMAIL</span>
+            <div class="mini-actions">
+              <button id="copy-email-btn" type="button" class="btn-mini">Copy</button>
+              <button id="regen-email-btn" type="button" class="btn-mini">Regenerate</button>
+            </div>
+          </div>
+          <div id="test-email-pill" class="email-pill"></div>
+        </section>
+
+        <div class="field-group">
+          <label for="consent-choice-select" class="field-label">COOKIE BANNER CHOICE ON PAGE</label>
+          <select id="consent-choice-select" class="select-input">
+            <option value="unknown">Unknown (not specified)</option>
+            <option value="accepted">Accepted cookies</option>
+            <option value="rejected">Rejected cookies</option>
+          </select>
+        </div>
+
+        <p class="hint-text">Chrome displays a "started debugging this browser" banner during tracing so capture stays transparent.</p>
+      </section>
+
+      <!-- SCREEN 2: LIVE TRACE -->
+      <section class="screen" data-screen="live" aria-labelledby="live-title" hidden>
+        <div class="live-header">
+          <div class="live-status-group">
+            <span id="live-status-chip" class="status-chip">IDLE</span>
+            <span id="total-count-label" class="count-label">0 requests</span>
+          </div>
+          <span id="blur-countdown" class="count-label"></span>
+        </div>
+        <h2 id="live-title" class="section-title">Live Trace Checklist</h2>
+
+        <ol id="phases-list" class="phases-list">
+          <li data-phase="1" class="phase-item"><span class="phase-num">1</span><span class="phase-text">Click the email field</span><span class="phase-badge"></span></li>
+          <li data-phase="2" class="phase-item"><span class="phase-num">2</span><span class="phase-text">Type test email</span><span class="phase-badge"></span></li>
+          <li data-phase="3" class="phase-item"><span class="phase-num">3</span><span class="phase-text">Click away and wait</span><span class="phase-badge"></span></li>
+          <li data-phase="4" class="phase-item"><span class="phase-num">4</span><span class="phase-text">Submit (optional)</span><span class="phase-badge"></span></li>
+          <li data-phase="5" class="phase-item"><span class="phase-num">5</span><span class="phase-text">Stop and inspect report</span><span class="phase-badge"></span></li>
+        </ol>
+
+        <div class="live-actions">
+          <button id="type-email-btn" type="button" class="btn-secondary" disabled>Type test email</button>
+          <button id="stop-btn" type="button" class="btn-primary" disabled>Stop and see results</button>
+        </div>
+
+        <p class="hint-text">Use only on sites you own or have permission to test. Never type real customer data while tracing.</p>
+        <div id="status-log" class="status-log" aria-live="polite">Waiting to start.</div>
+
+        <section class="results-section" aria-labelledby="live-leaks-title">
+          <div class="section-head">
+            <h3 id="live-leaks-title" class="section-title">Live Leak Ledger</h3>
+            <span id="live-leak-count" class="count-label">0 leaks</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Domain</th>
+                  <th>Match Preview</th>
+                  <th>Format</th>
+                </tr>
+              </thead>
+              <tbody id="live-leak-tbody">
+                <tr>
+                  <td colspan="3" class="empty-cell">No test-email leaks spotted yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <details class="collapsible-box">
+          <summary>Captured Requests &amp; Markers (<span id="marker-count-label">0 markers</span>)</summary>
+          <div class="collapsible-body">
+            <ol id="event-log" class="event-log">
+              <li class="event-empty">No user events recorded yet.</li>
+            </ol>
+            <div class="table-wrap">
+              <table id="domain-table">
+                <thead>
+                  <tr>
+                    <th>Domain</th>
+                    <th>Req</th>
+                    <th>POST</th>
+                    <th>Body</th>
+                    <th>Iframe</th>
+                  </tr>
+                </thead>
+                <tbody id="domain-tbody">
+                  <tr>
+                    <td colspan="5" class="empty-cell">No outbound requests recorded yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- SCREEN 3: REPORT -->
+      <section class="screen" data-screen="report" aria-labelledby="report-title" hidden>
+        <div class="hero report-hero">
+          <div class="hero-row">
+            <span id="report-title" class="eyebrow">FORENSIC VERDICT</span>
+            <span id="verdict-stamp" class="stamp">CLEAR</span>
+          </div>
+          <h2 id="audit-headline" class="headline">No trace analyzed yet.</h2>
+          <p id="audit-disclaimer" class="audit-note"></p>
+        </div>
+
+        <section class="timeline-card" aria-labelledby="timeline-title">
+          <div class="section-head">
+            <h3 id="timeline-title" class="section-title">Event &amp; Leak Timeline</h3>
+            <span id="timeline-end-label" class="count-label">0.0s</span>
+          </div>
+          <div id="timeline-strip" class="timeline-strip" aria-label="Tick-mark timeline from 0 to last event"></div>
+          <div id="timeline-legend" class="timeline-legend">
+            <span>T: Typing</span>
+            <span>B: Blur</span>
+            <span>S: Submit</span>
+            <span class="legend-leak">Red bar: Leak</span>
+          </div>
+        </section>
+
+        <section class="results-section" aria-labelledby="ledger-title">
+          <div class="section-head">
+            <h3 id="ledger-title" class="section-title">Destinations Ledger</h3>
+            <span id="report-grade-badge" class="grade-badge">GRADE A</span>
+          </div>
+          <div id="report-ledger-list" class="ledger-list">
+            <div class="empty-cell boxed">Run a trace or open a scan from History to view findings.</div>
+          </div>
+        </section>
+
+        <div class="report-actions">
+          <button id="open-evidence-btn" type="button" class="btn-secondary" disabled>Open evidence</button>
+          <button id="export-html-btn" type="button" class="btn-primary" disabled>Export HTML</button>
+          <button id="export-json-btn" type="button" class="btn-secondary" disabled>Export JSON</button>
+          <button id="export-pdf-btn" type="button" class="btn-secondary" disabled>Print / PDF</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: EVIDENCE -->
+      <section class="screen" data-screen="evidence" aria-labelledby="evidence-title" hidden>
+        <div class="section-head">
+          <h2 id="evidence-title" class="section-title">Request Evidence</h2>
+          <div class="mini-actions">
+            <button id="prev-evidence-btn" type="button" class="btn-mini">Prev</button>
+            <button id="next-evidence-btn" type="button" class="btn-mini">Next</button>
+          </div>
+        </div>
+
+        <div id="evidence-empty" class="empty-cell boxed">Select any leak row in the Report to inspect its full evidence.</div>
+
+        <div id="evidence-content" class="evidence-content" hidden>
+          <div class="evidence-meta-row">
+            <span id="evidence-domain" class="evidence-domain"></span>
+            <span id="evidence-severity" class="chip"></span>
+            <span id="evidence-format" class="chip"></span>
+          </div>
+
+          <div class="evidence-block">
+            <div class="field-label">REQUEST URL (MATCH HIGHLIGHTED)</div>
+            <div id="evidence-url" class="mono-box break-all"></div>
+          </div>
+
+          <div class="evidence-grid">
+            <div class="evidence-block">
+              <div class="field-label">FIELD / LOCATION</div>
+              <div id="evidence-field" class="mono-val"></div>
+            </div>
+            <div class="evidence-block">
+              <div class="field-label">PHASE</div>
+              <div id="evidence-phase" class="mono-val"></div>
+            </div>
+          </div>
+
+          <div class="evidence-block">
+            <div class="field-label">MATCHED VARIANT</div>
+            <div id="evidence-variant" class="mono-val"></div>
+          </div>
+
+          <div class="evidence-block">
+            <div class="field-label">REDACTED MATCH SNIPPET</div>
+            <div id="evidence-snippet" class="mono-box break-all"></div>
+          </div>
+
+          <div class="evidence-block remediation-box">
+            <div class="field-label">REMEDIATION SUGGESTION</div>
+            <div id="evidence-rem-title" class="rem-title"></div>
+            <p id="evidence-rem-why" class="rem-copy"></p>
+            <p id="evidence-rem-check" class="rem-copy"></p>
+            <p id="evidence-rem-fix" class="rem-fix"></p>
+          </div>
+
+          <div class="evidence-actions">
+            <button id="copy-curl-btn" type="button" class="btn-primary">Copy as curl</button>
+            <button id="back-report-btn" type="button" class="btn-secondary">Back to report</button>
+          </div>
+
+          <aside class="explainer-box" aria-label="Why hashed emails still identify people">
+            <div class="field-label">WHY HASHED EMAILS ARE STILL PERSONAL DATA</div>
+            <p id="hashed-email-explainer" class="rem-copy"></p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- SCREEN 5: HISTORY AND COMPARE -->
+      <section class="screen" data-screen="history" aria-labelledby="history-title" hidden>
+        <div class="section-head">
+          <h2 id="history-title" class="section-title">Site History &amp; Diff</h2>
+          <span id="history-count-label" class="count-label">0 scans</span>
+        </div>
+
+        <section id="diff-section" class="results-section" hidden>
+          <div class="section-head">
+            <h3 class="section-title">Compare with Previous Scan</h3>
+            <span id="diff-badge" class="count-label"></span>
+          </div>
+          <div id="diff-headline" class="diff-headline"></div>
+          <div id="diff-details" class="diff-details"></div>
+        </section>
+
+        <section id="consent-section" class="results-section" hidden>
+          <div class="section-head">
+            <h3 class="section-title">Consent Comparison</h3>
+            <span class="count-label">Accepted vs Rejected</span>
+          </div>
+          <div id="consent-headline" class="consent-box"></div>
+          <div id="consent-domains" class="consent-domains"></div>
+        </section>
+
+        <div class="table-wrap">
+          <table id="history-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Consent</th>
+                <th>3P</th>
+                <th>Grade</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr>
+                <td colspan="5" class="empty-cell">No saved scans for this origin yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SCREEN 6: SETTINGS -->
+      <section class="screen" data-screen="settings" aria-labelledby="settings-title" hidden>
+        <h2 id="settings-title" class="section-title">Audit Settings</h2>
+
+        <div class="settings-card">
+          <label for="probe-domain-input" class="field-label">TEST EMAIL DOMAIN</label>
+          <input id="probe-domain-input" type="text" class="text-input" value="probe.invalid" />
+          <p class="hint-text">Used when generating synthetic <code>trace-xxxxxxxx@domain</code> addresses.</p>
+        </div>
+
+        <div class="settings-card">
+          <label for="affiliated-domains-input" class="field-label">AFFILIATED DOMAINS (THIS SITE)</label>
+          <input id="affiliated-domains-input" type="text" class="text-input" placeholder="cdn.example.com, api.example.com" />
+          <p class="hint-text">Your own CDN or API domains shown as affiliated instead of third parties.</p>
+        </div>
+
+        <div class="settings-card">
+          <label class="permission-row" for="weekly-reminder-toggle">
+            <input id="weekly-reminder-toggle" type="checkbox" />
+            <span>Weekly reminder for this site</span>
+          </label>
+          <p class="hint-text">
+            Shows a weekly browser notification reminding you to open the site and re-run LEAKLENS. Extensions cannot run automatic background scans because tracing requires an open tab and typing into a form field.
+          </p>
+        </div>
+
+        <div class="settings-card">
+          <div class="field-label">CONFIRMED ORIGINS</div>
+          <p class="hint-text">Origins where you confirmed ownership. Revoke access at any time.</p>
+          <ul id="confirmed-origins-list" class="confirmed-origins-list">
+            <li class="empty-cell">No confirmed origins stored yet.</li>
+          </ul>
+        </div>
+
+        <div class="settings-card danger-card">
+          <div class="field-label">LOCAL DATA RETENTION</div>
+          <p class="hint-text">Request bodies, cookies, and auth headers are never saved. Click below to erase all stored scans, settings, and weekly reminders.</p>
+          <button id="clear-all-btn" type="button" class="btn-danger-full">Delete all data</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

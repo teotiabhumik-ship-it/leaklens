@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signal &amp; Co. Newsletter — LEAKLENS Local Demo Site</title>
+  <style>
+    :root {
+      --paper: #F3EFE6;
+      --paper-alt: #EAE4D7;
+      --ink: #1A1814;
+      --muted: #575248;
+      --leak: #C8321E;
+    }
+    * { box-sizing: border-box; border-radius: 0; }
+    body {
+      margin: 0;
+      padding: 28px 16px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      padding: 22px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1.5px solid var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    h1 {
+      margin: 14px 0 6px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .subtitle { margin: 0 0 16px; color: var(--muted); }
+    .banner {
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+      padding: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      min-height: 40px;
+      padding: 6px 12px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    button.active, button.primary {
+      background: var(--ink);
+      color: var(--paper);
+    }
+    form {
+      border: 1.5px solid var(--ink);
+      padding: 14px;
+      background: var(--paper-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    input[type="email"] {
+      min-height: 42px;
+      padding: 8px 10px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .log-box {
+      border: 1.5px solid var(--ink);
+      padding: 10px 12px;
+      background: var(--paper);
+    }
+    .log-box ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 11.5px;
+    }
+    .version-links {
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    a { color: var(--ink); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <span>SIGNAL &amp; CO. — SAFE AUDIT DEMO SITE</span>
+      <span id="version-badge">VERSION 1</span>
+    </header>
+
+    <h1>Weekly Dispatch Newsletter</h1>
+    <p class="subtitle">
+      Synthetic local test page that intentionally leaks email inputs to local <code>*.localhost</code> endpoints so LEAKLENS can be verified safely offline.
+    </p>
+
+    <section class="banner" aria-label="Cookie banner simulation">
+      <div>
+        <strong>Cookie Banner Simulation:</strong>
+        <span id="consent-status-label">Accepted (all trackers enabled)</span>
+      </div>
+      <div class="btn-group">
+        <button id="consent-accept-btn" type="button" class="active">Accept Cookies</button>
+        <button id="consent-reject-btn" type="button">Reject Cookies</button>
+      </div>
+    </section>
+
+    <form id="newsletter-form" action="/api/subscribe" method="post">
+      <label for="newsletter-email"><strong>Work Email Address</strong></label>
+      <input
+        id="newsletter-email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        placeholder="Click here, then press 'Type test email' in LEAKLENS"
+        required
+      />
+      <button type="submit" class="primary">Subscribe to Dispatch</button>
+    </form>
+
+    <section class="log-box">
+      <strong>Planted Outbound Activity Log (Local Demo Telemetry)</strong>
+      <ul id="demo-log">
+        <li>Ready. Open LEAKLENS Side Panel, start tracing, and type a test email.</li>
+      </ul>
+    </section>
+
+    <div class="version-links">
+      <span>Mode switch: <a href="/">Baseline (?v=1)</a> · <a href="/?v=2">Update with 2 new trackers (?v=2)</a></span>
+      <span id="consent-hint">Consent = Accepted fires all leaks; Rejected leaves 2 active.</span>
+    </div>
+  </div>
+
+  <script>/*__DEMO_CONFIG__*/</script>
+  <script src="/demo.js"></script>
+</body>
+</html>

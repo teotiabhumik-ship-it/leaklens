@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEAKLENS — Printable Case File Report</title>
+  <style>
+    :root {
+      --paper: #F3EFE6;
+      --paper-alt: #EAE4D7;
+      --ink: #1A1814;
+      --muted: #575248;
+      --leak: #C8321E;
+      --leak-bg: rgba(200, 50, 30, 0.08);
+    }
+    * { box-sizing: border-box; border-radius: 0; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.48;
+    }
+    .print-toolbar {
+      max-width: 900px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+    }
+    .btn-print {
+      min-height: 40px;
+      padding: 6px 14px;
+      border: 1.5px solid var(--ink);
+      background: var(--ink);
+      color: var(--paper);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .sheet {
+      max-width: 900px;
+      margin: 0 auto;
+      background: var(--paper);
+      border: 1.5px solid var(--ink);
+      padding: 22px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1.5px solid var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .hero {
+      padding: 16px 0;
+      border-bottom: 1px dashed var(--ink);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 25px;
+      line-height: 1.24;
+    }
+    .leak-count-underline { border-bottom: 3px solid var(--leak); }
+    .stamp {
+      border: 2px solid var(--ink);
+      padding: 4px 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      transform: rotate(-3deg);
+      white-space: nowrap;
+    }
+    .stamp.leaked { border-color: var(--leak); color: var(--leak); }
+    .section {
+      padding: 14px 0;
+      border-bottom: 1px dashed var(--ink);
+    }
+    .section:last-child { border-bottom: none; }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .meta-cell {
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+      padding: 7px 9px;
+      word-break: break-word;
+      break-inside: avoid;
+    }
+    .label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .box {
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+      padding: 9px 11px;
+      break-inside: avoid;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chip {
+      display: inline-block;
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .chip.is-leak, .sev-critical, .sev-high {
+      border-color: var(--leak);
+      color: var(--leak);
+      background: var(--leak-bg);
+    }
+    .timeline-track {
+      position: relative;
+      height: 44px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper-alt);
+      margin-bottom: 6px;
+    }
+    .tl-axis {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 50%;
+      height: 1.5px;
+      background: var(--ink);
+    }
+    .tl-marker {
+      position: absolute;
+      top: 4px;
+      transform: translateX(-50%);
+      border: 1px solid var(--ink);
+      background: var(--paper);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 0 4px;
+    }
+    .tl-leak {
+      position: absolute;
+      bottom: 4px;
+      width: 4px;
+      height: 18px;
+      background: var(--leak);
+      transform: translateX(-50%);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1.5px solid var(--ink);
+      font-size: 11px;
+    }
+    th, td {
+      border-bottom: 1px dashed var(--ink);
+      border-right: 1px solid var(--ink);
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--paper-alt);
+      border-bottom: 1.5px solid var(--ink);
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+    .evidence-card {
+      border: 1.5px solid var(--ink);
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      break-inside: avoid;
+    }
+    .evidence-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      border-bottom: 1px dashed var(--ink);
+    }
+    mark.match-highlight {
+      background: var(--leak-bg);
+      color: var(--leak);
+      border-bottom: 2px solid var(--leak);
+      font-weight: 700;
+    }
+    .muted { color: var(--muted); font-size: 11px; }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      body { padding: 0; background: #fff; }
+      .print-toolbar { display: none; }
+      .sheet { border: none; max-width: none; padding: 0; background: #fff; }
+      thead { display: table-header-group; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <span>Save as PDF via browser print dialog (A4 formatted).</span>
+    <button id="print-now-btn" type="button" class="btn-print">Print / Save PDF</button>
+  </div>
+
+  <main id="print-sheet" class="sheet">
+    <p id="loading-msg">Loading audit report...</p>
+  </main>
+
+  <script type="module" src="print.js"></script>
+</body>
+</html>
