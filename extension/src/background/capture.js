@@ -526,6 +526,7 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
     const targetTabId = state.tabId;
     state.active = false;
     state.typing = false;
+    state.scriptingWarning = null;
     focusedFieldActive = false;
     state.focusedField = false;
     state.stoppedAt = Date.now();
@@ -778,6 +779,21 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
     return state.testEmail;
   }
 
+  async function checkActiveElementEditableViaCdp(tabId) {
+    try {
+      const res = await chromeApi.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+        expression:
+          '(() => { const el = document.activeElement; if (!el) return null; return { tag: (el.tagName || "").toLowerCase(), type: (el.type || "").toLowerCase(), name: el.name || "", id: el.id || "", isContentEditable: Boolean(el.isContentEditable) }; })()',
+        returnByValue: true,
+      });
+      const hint = res?.result?.value;
+      if (!hint || !isEditableFieldHint(hint)) return null;
+      return hint;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Simulates realistic human keystrokes using CDP Input.dispatchKeyEvent
    * exclusively for the active generated test email (never arbitrary text).
@@ -786,8 +802,15 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
     if (!state.active || state.tabId === null) {
       throw new Error('Start tracing first, click the email field on the page, then press Type test email.');
     }
+
+    let cdpFocusedHint = null;
     if (!focusedFieldActive && !options.skipFocusCheck) {
-      throw new Error('Click inside the target email field on the page first before pressing Type test email.');
+      cdpFocusedHint = await checkActiveElementEditableViaCdp(state.tabId);
+      if (!cdpFocusedHint) {
+        throw new Error('Click inside the target email field on the page first before pressing Type test email.');
+      }
+      // Record synthetic focus/typing markers if page-events.js wasn't injected (e.g. switched tabs without re-clicking toolbar icon)
+      recordPageEvent({ name: 'focusin', time: Date.now(), frameUrl: state.pageUrl || '', fieldHint: cdpFocusedHint });
     }
     if (state.typing) {
       throw new Error('Already typing the test email.');
@@ -825,6 +848,10 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
         if (i < targetEmail.length - 1) {
           await sleepFn(randomTypingDelayMs());
         }
+      }
+      if (cdpFocusedHint) {
+        recordPageEvent({ name: 'input', time: Date.now(), frameUrl: state.pageUrl || '', fieldHint: cdpFocusedHint });
+        markerDeriver?.flushTypingFinished?.();
       }
       return { ok: true, email: targetEmail, typedLength: targetEmail.length };
     } finally {

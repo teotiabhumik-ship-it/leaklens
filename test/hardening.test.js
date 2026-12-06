@@ -183,4 +183,49 @@ describe('LEAKLENS security hardening, confirmation gate, and failure recovery',
     expect(restartedCapture.getStatus().detachReason).toBe('service_worker_restarted');
     expect(onStoppedRestart).toHaveBeenCalledWith('service_worker_restarted', 42);
   });
+
+  it('uses CDP Runtime.evaluate focus fallback safely when scripting was blocked by activeTab and clears warnings on stop', async () => {
+    const evalExpressions = [];
+    let mockActiveElement = { tag: 'body', type: '', isContentEditable: false };
+
+    const mockChrome = {
+      debugger: {
+        attach: vi.fn(async () => {}),
+        detach: vi.fn(async () => {}),
+        sendCommand: vi.fn(async (_t, method, params) => {
+          if (method === 'Runtime.evaluate') {
+            evalExpressions.push(params.expression);
+            return { result: { value: mockActiveElement } };
+          }
+          return {};
+        }),
+        onEvent: { addListener: () => {} },
+        onDetach: { addListener: () => {} },
+      },
+      tabs: { onRemoved: { addListener: () => {} }, sendMessage: vi.fn(async () => {}) },
+      scripting: {
+        executeScript: vi.fn(async () => {
+          throw new Error('Cannot access contents of url: permission needed');
+        }),
+      },
+      storage: { session: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) } },
+    };
+
+    const capture = createCaptureController(mockChrome, { sleep: async () => {} });
+    const email = generateTestEmail('probe.invalid');
+    const started = await capture.startCapture(7, 'site.test', { testEmail: email });
+    expect(started.scriptingWarning).toBeTruthy();
+
+    // Still refuses when activeElement is <body>
+    await expect(capture.typeTestEmail()).rejects.toThrow(/click inside/i);
+
+    // Succeeds cleanly when user focuses <input type="email"> even without page-events.js
+    mockActiveElement = { tag: 'input', type: 'email', name: 'email', isContentEditable: false };
+    const res = await capture.typeTestEmail();
+    expect(res.ok).toBe(true);
+    expect(evalExpressions.every((expr) => !expr.includes('.value'))).toBe(true);
+
+    const stopped = await capture.stopCapture(7);
+    expect(stopped.scriptingWarning).toBeNull();
+  });
 });

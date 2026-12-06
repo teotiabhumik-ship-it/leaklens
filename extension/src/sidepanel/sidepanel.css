@@ -790,3 +790,7 @@ mark.match-highlight {
 .confirmed-origin-row:last-child {
   border-bottom: none;
 }
+
+.email-pill {
+  cursor: pointer;
+}

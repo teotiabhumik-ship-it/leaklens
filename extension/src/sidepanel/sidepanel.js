@@ -929,7 +929,7 @@ function renderConfirmedOrigins(confirmedOrigins = []) {
   }
 }
 
-function applyStatus(status) {
+function applyStatus(status, opts = {}) {
   if (!status) return;
   const active = Boolean(status.active);
   isTyping = Boolean(status.typing);
@@ -940,22 +940,35 @@ function applyStatus(status) {
   syncStartButtonState();
 
   stampEl.textContent = active ? 'TRACING' : status.detachReason ? 'STOPPED' : 'READY';
-  liveStatusChipEl.textContent = active ? 'Tracing' : status.detachReason ? 'Stopped' : 'Idle';
+  liveStatusChipEl.textContent = active ? 'Tracing · Live' : status.detachReason ? 'Stopped' : 'Idle';
 
   if (status.testEmail) {
     currentTestEmail = status.testEmail;
     emailPillEl.textContent = currentTestEmail;
   }
-  if (status.error) {
-    showError(status.error);
-  } else if (status.scriptingWarning) {
-    showError(status.scriptingWarning);
+
+  if (!opts.preserveError) {
+    if (status.error) {
+      showError(status.error);
+    } else {
+      showError('');
+    }
   }
 
+  const markerNames = new Set((status.markers || []).map((m) => m.name));
   if (active) {
-    statusLogEl.textContent = isTyping
-      ? 'Typing synthetic test email via CDP...'
-      : `Tracing tab ${status.tabId} (${status.recordCount || 0} requests recorded)...`;
+    if (isTyping) {
+      statusLogEl.textContent = 'Typing synthetic test email keystroke-by-keystroke...';
+    } else if (markerNames.has('field_blur')) {
+      statusLogEl.textContent = `Active (${status.recordCount || 0} requests recorded). Wait a moment, then press "Stop and see results".`;
+    } else if (markerNames.has('typing_finished') || markerNames.has('typing_started')) {
+      statusLogEl.textContent = `Typed! Click outside the email box on the page and wait 3–5s (${status.recordCount || 0} requests).`;
+    } else {
+      statusLogEl.textContent = `Tracing active (${status.recordCount || 0} requests). Click an email box on the page, then press "Type test email".`;
+    }
+    if (status.scriptingWarning && !markerNames.has('field_focus')) {
+      statusLogEl.textContent += ' (CDP active; focus field directly to type.)';
+    }
     openKeepAlivePort();
     startPolling();
   } else {
@@ -975,7 +988,7 @@ function applyStatus(status) {
   updateLiveChecklist(status);
 }
 
-async function refreshCounts() {
+async function refreshCounts(opts = {}) {
   try {
     const [countRes, liveRes, statusRes] = await Promise.all([
       chrome.runtime.sendMessage({ type: 'capture:getRecordCount' }),
@@ -993,7 +1006,7 @@ async function refreshCounts() {
       renderLiveLeaks(liveRes.leaks || []);
     }
     if (statusRes?.status) {
-      applyStatus(statusRes.status);
+      applyStatus(statusRes.status, opts);
     }
   } catch {
     // Ignore transient wakeup latency.
@@ -1003,7 +1016,7 @@ async function refreshCounts() {
 function startPolling() {
   if (pollTimerId !== null) return;
   pollTimerId = setInterval(() => {
-    refreshCounts();
+    refreshCounts({ preserveError: true });
     keepAlivePort?.postMessage({ type: 'ping' });
   }, 500);
 }
@@ -1016,6 +1029,7 @@ function stopPolling() {
 }
 
 async function loadOriginContext() {
+  showError('');
   caseDateEl.textContent = formatCaseDate();
   try {
     const info = await chrome.runtime.sendMessage({ type: 'GET_ACTIVE_HOST' });
@@ -1072,17 +1086,20 @@ async function loadSettings() {
   }
 }
 
-copyEmailBtn.addEventListener('click', async () => {
+async function copyCurrentTestEmailToClipboard() {
   try {
     await navigator.clipboard.writeText(currentTestEmail);
-    copyEmailBtn.textContent = 'Copied';
+    copyEmailBtn.textContent = 'Copied!';
     setTimeout(() => {
       copyEmailBtn.textContent = 'Copy';
     }, 1200);
   } catch {
-    copyEmailBtn.textContent = 'Denied';
+    showError('Could not copy automatically—select the email text directly.');
   }
-});
+}
+
+copyEmailBtn.addEventListener('click', copyCurrentTestEmailToClipboard);
+emailPillEl?.addEventListener('click', copyCurrentTestEmailToClipboard);
 
 regenEmailBtn.addEventListener('click', async () => {
   const domain = probeDomainInput.value.trim() || DEFAULT_PROBE_DOMAIN;
@@ -1184,6 +1201,7 @@ typeEmailBtn.addEventListener('click', async () => {
   showError('');
   typeEmailBtn.disabled = true;
   typeEmailBtn.textContent = 'Typing...';
+  let hadError = false;
   try {
     const res = await chrome.runtime.sendMessage({
       type: 'capture:typeTestEmail',
@@ -1192,16 +1210,17 @@ typeEmailBtn.addEventListener('click', async () => {
     if (!res?.ok) {
       throw new Error(res?.error || 'Failed to type test email');
     }
-    statusLogEl.textContent = `Typed ${res.typedLength} characters. Click away and wait.`;
-    await refreshCounts();
+    statusLogEl.textContent = `Typed ${res.typedLength} characters! Click away from the box and wait 3–5s.`;
   } catch (error) {
+    hadError = true;
     showError(error.message || String(error));
   } finally {
-    await refreshCounts();
+    await refreshCounts({ preserveError: hadError });
   }
 });
 
 stopBtn.addEventListener('click', async () => {
+  showError('');
   stopPolling();
   try {
     const affiliatedDomains = (affiliatedDomainsInput?.value || '')
