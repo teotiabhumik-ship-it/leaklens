@@ -48,12 +48,16 @@ describe('LEAKLENS local demo-site server and planted leak verification', () => 
       const md5 = hashHex('md5', normalized);
       const t0 = 1_700_000_000_000;
 
-      // Actually hit live demo tracker servers to verify server endpoints respond cleanly
+      // Actually hit live demo tracker servers via 127.0.0.1 + Host header so Windows DNS quirks don't block *.localhost
       await sendHttp(
-        `http://${demo.ports.tracker1.host}:${demo.ports.tracker1.port}/pixel.gif?email=${encodeURIComponent(email)}`
+        `http://127.0.0.1:${demo.ports.tracker1.port}/pixel.gif?email=${encodeURIComponent(email)}`,
+        'GET',
+        { Host: `${demo.ports.tracker1.host}:${demo.ports.tracker1.port}` }
       );
       await sendHttp(
-        `http://${demo.ports.control.host}:${demo.ports.control.port}/ping?campaign=spring_dispatch&v=1`
+        `http://127.0.0.1:${demo.ports.control.port}/ping?campaign=spring_dispatch&v=1`,
+        'GET',
+        { Host: `${demo.ports.control.host}:${demo.ports.control.port}` }
       );
       expect(demo.receivedLog.some((e) => e.tracker === 'tracker1')).toBe(true);
       expect(demo.receivedLog.some((e) => e.tracker === 'control')).toBe(true);
