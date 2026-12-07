@@ -14,6 +14,7 @@ await esbuild.build({
     'src/background/service-worker': path.join(extRoot, 'src/background/service-worker.js'),
     'src/sidepanel/sidepanel': path.join(extRoot, 'src/sidepanel/sidepanel.js'),
     'src/content/page-events': path.join(extRoot, 'src/content/page-events.js'),
+    'src/content/main-probes': path.join(extRoot, 'src/content/main-probes.js'),
     'src/report/print': path.join(extRoot, 'src/report/print.js'),
   },
   outdir: distRoot,

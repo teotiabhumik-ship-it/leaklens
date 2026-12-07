@@ -157,6 +157,19 @@
     true
   );
 
+  window.addEventListener('message', (msgEvt) => {
+    if (msgEvt.source !== window) return;
+    const msgPayload = msgEvt.data;
+    if (!msgPayload || msgPayload.source !== 'leaklens-main-probe' || !globalThis.__leaklensEnabled) {
+      return;
+    }
+    try {
+      chrome.runtime.sendMessage({ type: 'probe:event', event: msgPayload.payload });
+    } catch {
+      // Ignore worker teardown.
+    }
+  });
+
   chrome.runtime.onMessage?.addListener((msg) => {
     if (msg?.type === 'page:setEnabled') {
       globalThis.__leaklensEnabled = Boolean(msg.enabled);

@@ -191,6 +191,14 @@
           </div>
         </section>
 
+        <section id="detector-suite-section" class="results-section" aria-labelledby="detectors-title" hidden>
+          <div class="section-head">
+            <h3 id="detectors-title" class="section-title">Rule-Based Privacy Detectors</h3>
+            <span id="detectors-badge" class="count-label"></span>
+          </div>
+          <div id="detector-suite-list" class="ledger-list"></div>
+        </section>
+
         <div class="report-actions">
           <button id="open-evidence-btn" type="button" class="btn-secondary" disabled>Open evidence</button>
           <button id="export-html-btn" type="button" class="btn-primary" disabled>Export HTML</button>
@@ -341,6 +349,12 @@
           <ul id="confirmed-origins-list" class="confirmed-origins-list">
             <li class="empty-cell">No confirmed origins stored yet.</li>
           </ul>
+        </div>
+
+        <div class="settings-card">
+          <div class="field-label">FEATURE TAGS (MODULAR DETECTORS)</div>
+          <p class="hint-text">Toggle individual detectors on/off without altering the core email-leak baseline.</p>
+          <div id="feature-flags-list" class="ledger-list"></div>
         </div>
 
         <div class="settings-card danger-card">

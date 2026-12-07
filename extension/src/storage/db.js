@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   testEmailDomain: 'probe.invalid',
   confirmedOrigins: [],
   weeklyReminders: {},
+  featureFlags: {},
 };
 
 /**
@@ -138,6 +139,7 @@ export function sanitizeScanRecord(scan = {}) {
     headline: scan.headline || '',
     gradeOrScore: scan.gradeOrScore || computeAuditGrade(safeFindings),
     markers: safeMarkers,
+    detectorReport: scan.detectorReport || null,
     distinctThirdPartyDomainCount:
       typeof scan.distinctThirdPartyDomainCount === 'number'
         ? scan.distinctThirdPartyDomainCount

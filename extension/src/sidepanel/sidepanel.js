@@ -1,4 +1,5 @@
 import { DEFAULT_PROBE_DOMAIN, generateTestEmail } from '../engine/variants.js';
+import { listFeatures } from '../config/features.js';
 import { compareScans, compareConsentChoices } from '../engine/diff.js';
 import { HASHED_EMAIL_PII_NOTE, HONEST_ZERO_FINDINGS_NOTE } from '../engine/summary.js';
 import {
@@ -65,6 +66,9 @@ const timelineEndLabelEl = document.getElementById('timeline-end-label');
 const timelineStripEl = document.getElementById('timeline-strip');
 const reportGradeBadgeEl = document.getElementById('report-grade-badge');
 const reportLedgerListEl = document.getElementById('report-ledger-list');
+const detectorSuiteSectionEl = document.getElementById('detector-suite-section');
+const detectorsBadgeEl = document.getElementById('detectors-badge');
+const detectorSuiteListEl = document.getElementById('detector-suite-list');
 const openEvidenceBtn = document.getElementById('open-evidence-btn');
 const exportHtmlBtn = document.getElementById('export-html-btn');
 const exportJsonBtn = document.getElementById('export-json-btn');
@@ -107,6 +111,7 @@ const probeDomainInput = document.getElementById('probe-domain-input');
 const affiliatedDomainsInput = document.getElementById('affiliated-domains-input');
 const weeklyReminderToggleEl = document.getElementById('weekly-reminder-toggle');
 const confirmedOriginsListEl = document.getElementById('confirmed-origins-list');
+const featureFlagsListEl = document.getElementById('feature-flags-list');
 const clearAllBtn = document.getElementById('clear-all-btn');
 
 let keepAlivePort = null;
@@ -415,6 +420,92 @@ function getReportFindings(scan) {
   return third.length > 0 ? third : scan.findings;
 }
 
+function renderDetectorSuite(detectorReport) {
+  if (!detectorSuiteSectionEl || !detectorSuiteListEl) return;
+  if (!detectorReport) {
+    detectorSuiteSectionEl.hidden = true;
+    return;
+  }
+
+  detectorSuiteSectionEl.hidden = false;
+  detectorSuiteListEl.replaceChildren();
+
+  const cards = [];
+  if (detectorReport.canary) {
+    cards.push({
+      title: '1. Canary Multi-Field Flow',
+      badge: `${detectorReport.canary.findingsCount} hits`,
+      detail: detectorReport.canary.summaryText,
+      isAlert: detectorReport.canary.findingsCount > 0,
+    });
+  }
+  if (detectorReport.fingerprinting) {
+    const fp = detectorReport.fingerprinting;
+    cards.push({
+      title: '2. Fingerprinting Scripts (3+ APIs)',
+      badge: `${fp.flaggedCount} flagged`,
+      detail:
+        fp.flaggedCount > 0
+          ? fp.findings.map((f) => f.evidence).join(' ')
+          : 'No third-party script called 3+ fingerprinting APIs.',
+      isAlert: fp.flaggedCount > 0,
+    });
+  }
+  if (detectorReport.replay) {
+    const rp = detectorReport.replay;
+    cards.push({
+      title: '3. Keystroke & Session Replay',
+      badge: `${rp.flaggedCount} flagged`,
+      detail:
+        rp.flaggedCount > 0
+          ? rp.findings.map((f) => f.evidence).join(' ')
+          : 'No third-party input listeners or replay streams detected.',
+      isAlert: rp.flaggedCount > 0,
+    });
+  }
+  if (detectorReport.identitySync) {
+    const id = detectorReport.identitySync;
+    cards.push({
+      title: '4. Identity Syncing & Pixels',
+      badge: `${id.flaggedCount} flagged`,
+      detail:
+        id.flaggedCount > 0
+          ? id.findings.map((f) => f.evidence).join(' ')
+          : 'No cross-site cookie/storage ID syncing, 1x1 pixels, or CNAME cloaking detected.',
+      isAlert: id.flaggedCount > 0,
+    });
+  }
+
+  const totalAlerts = cards.filter((c) => c.isAlert).length;
+  if (detectorsBadgeEl) {
+    detectorsBadgeEl.textContent = `${totalAlerts}/${cards.length} triggered`;
+  }
+
+  for (const c of cards) {
+    const box = document.createElement('div');
+    box.className = 'diff-group';
+    if (c.isAlert) box.classList.add('diff-new');
+
+    const head = document.createElement('div');
+    head.className = 'section-head';
+    const title = document.createElement('strong');
+    title.textContent = c.title;
+    const badge = document.createElement('span');
+    badge.className = `chip${c.isAlert ? ' is-leak' : ''}`;
+    badge.textContent = c.badge;
+    head.appendChild(title);
+    head.appendChild(badge);
+
+    const body = document.createElement('div');
+    body.className = 'hint-text';
+    body.textContent = c.detail;
+
+    box.appendChild(head);
+    box.appendChild(body);
+    detectorSuiteListEl.appendChild(box);
+  }
+}
+
 function renderReportScreen(scan) {
   activeReportScan = scan || null;
   caseNumberEl.textContent = computeCaseNumber(cachedScans.length, scan);
@@ -436,6 +527,7 @@ function renderReportScreen(scan) {
     exportHtmlBtn.disabled = true;
     exportJsonBtn.disabled = true;
     exportPdfBtn.disabled = true;
+    renderDetectorSuite(null);
     renderEvidenceScreen();
     return;
   }
@@ -539,6 +631,7 @@ function renderReportScreen(scan) {
     reportLedgerListEl.appendChild(btn);
   });
 
+  renderDetectorSuite(scan.detectorReport || null);
   renderEvidenceScreen();
 }
 
@@ -929,6 +1022,34 @@ function renderConfirmedOrigins(confirmedOrigins = []) {
   }
 }
 
+function renderFeatureFlags(currentFlags = {}) {
+  if (!featureFlagsListEl) return;
+  featureFlagsListEl.replaceChildren();
+  const flagsState = { ...currentFlags };
+  const items = listFeatures(flagsState);
+
+  for (const item of items) {
+    const label = document.createElement('label');
+    label.className = 'permission-row';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = item.enabled;
+    cb.addEventListener('change', async () => {
+      flagsState[item.id] = cb.checked;
+      await chrome.runtime
+        .sendMessage({ type: 'settings:saveFeatureFlags', featureFlags: flagsState })
+        .catch(() => {});
+    });
+
+    const text = document.createElement('span');
+    text.textContent = `${item.label} [${item.id}]`;
+    label.appendChild(cb);
+    label.appendChild(text);
+    featureFlagsListEl.appendChild(label);
+  }
+}
+
 function applyStatus(status, opts = {}) {
   if (!status) return;
   const active = Boolean(status.active);
@@ -1061,6 +1182,7 @@ async function loadOriginContext() {
           syncStartButtonState();
         }
         renderConfirmedOrigins(settingsRes.confirmedOrigins || []);
+        renderFeatureFlags(settingsRes.featureFlags || {});
       }
       if (histRes?.ok) {
         applyHistoryData(histRes.scans, histRes.consentComparison);

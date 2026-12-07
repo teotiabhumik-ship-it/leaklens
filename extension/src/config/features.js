@@ -1,47 +1,43 @@
 /**
  * Modular Feature-Tag Registry for LEAKLENS (`feat/modular-extensions` branch).
  *
- * Every new capability added on this branch MUST be gated behind its explicit tag below
- * so individual features can be toggled off or removed without modifying the `main`
- * email-leak auditing core (`v0.1.0-baseline`).
+ * Every detector added on this branch is gated behind its explicit tag below so
+ * any capability can be toggled off or removed without modifying `main` (`v0.1.0-baseline`).
  *
  * Pure JavaScript (zero Chrome APIs).
  */
 
 export const FEATURE_TAGS = Object.freeze({
-  MULTI_FIELD_PROBES: Object.freeze({
-    id: 'MULTI_FIELD_PROBES',
-    label: 'Multi-Field Customer Probes',
-    description: 'Generate and match synthetic phone numbers, full names, and ZIP/postal codes alongside emails.',
-    modulePath: 'extension/src/features/multi-field-probes.js',
-    defaultEnabled: false,
+  CANARY_MULTI_FIELD: Object.freeze({
+    id: 'CANARY_MULTI_FIELD',
+    label: 'Canary Multi-Field Data Flow',
+    description: 'Trace fake email, phone, name, DOB, address, and card-like values through encodings and hashes.',
+    modulePath: 'extension/src/features/canary-probes.js',
+    defaultEnabled: true,
   }),
-  PASSIVE_TRACKER_AUDIT: Object.freeze({
-    id: 'PASSIVE_TRACKER_AUDIT',
-    label: 'Passive Tracker & Fingerprint Audit',
-    description: 'Flag ad/data-broker beacons, tracking cookies, and canvas/WebGL fingerprinting even without typing.',
-    modulePath: 'extension/src/features/passive-audit.js',
-    defaultEnabled: false,
+  FINGERPRINTING_DETECTOR: Object.freeze({
+    id: 'FINGERPRINTING_DETECTOR',
+    label: 'Fingerprinting Detector',
+    description: 'Flag third-party scripts calling 3+ browser fingerprinting APIs (Canvas, WebGL, Audio, Fonts, Navigator, Battery, Screen).',
+    modulePath: 'extension/src/features/fingerprinting.js',
+    defaultEnabled: true,
   }),
-  CLICK_TRAP_MONITOR: Object.freeze({
-    id: 'CLICK_TRAP_MONITOR',
-    label: 'Click-Trap & Redirect Monitor',
-    description: 'Detect invisible click overlays, window.open pop-unders, and cross-origin redirect chains.',
-    modulePath: 'extension/src/features/click-trap-monitor.js',
-    defaultEnabled: false,
+  KEYSTROKE_REPLAY_DETECTOR: Object.freeze({
+    id: 'KEYSTROKE_REPLAY_DETECTOR',
+    label: 'Keystroke & Session-Replay Detector',
+    description: 'Detect third-party input/keydown listeners, DOM mutation streaming, and pre-submit replay captures.',
+    modulePath: 'extension/src/features/replay-detector.js',
+    defaultEnabled: true,
   }),
-  AUTO_FIELD_DETECTOR: Object.freeze({
-    id: 'AUTO_FIELD_DETECTOR',
-    label: 'Auto-Detect Form Fields',
-    description: 'Automatically locate email, phone, and name inputs on the active page without manual clicking.',
-    modulePath: 'extension/src/features/auto-field-detector.js',
-    defaultEnabled: false,
+  IDENTITY_SYNC_DETECTOR: Object.freeze({
+    id: 'IDENTITY_SYNC_DETECTOR',
+    label: 'Identity-Syncing Detector',
+    description: 'Detect cross-site cookie/storage ID syncing, 1x1 tracking pixels, and CNAME-cloaked subdomains.',
+    modulePath: 'extension/src/features/identity-sync.js',
+    defaultEnabled: true,
   }),
 });
 
-/**
- * Returns a fresh `{ [tagId]: boolean }` map using each tag's default state.
- */
 export function getDefaultFeatureFlags() {
   const flags = {};
   for (const [id, spec] of Object.entries(FEATURE_TAGS)) {
@@ -50,10 +46,6 @@ export function getDefaultFeatureFlags() {
   return flags;
 }
 
-/**
- * Checks whether a feature tag is enabled, honoring optional runtime overrides.
- * Unknown tags always return `false` safely.
- */
 export function isFeatureEnabled(tagId, overrides = null) {
   const spec = FEATURE_TAGS[tagId];
   if (!spec) return false;
@@ -63,10 +55,6 @@ export function isFeatureEnabled(tagId, overrides = null) {
   return Boolean(spec.defaultEnabled);
 }
 
-/**
- * Runs `fn()` only when `tagId` is enabled; otherwise returns `fallback` (or `null`)
- * without touching the core extension flow.
- */
 export function runWithFeature(tagId, fn, options = {}) {
   const { overrides = null, fallback = null } = options;
   if (!isFeatureEnabled(tagId, overrides)) {
@@ -75,9 +63,6 @@ export function runWithFeature(tagId, fn, options = {}) {
   return fn();
 }
 
-/**
- * Returns metadata + active state for all registered feature tags.
- */
 export function listFeatures(overrides = null) {
   return Object.values(FEATURE_TAGS).map((spec) => ({
     ...spec,

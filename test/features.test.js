@@ -8,37 +8,36 @@ import {
 } from '../extension/src/config/features.js';
 
 describe('LEAKLENS modular feature tags', () => {
-  it('defaults all experimental feature tags to disabled so core behavior stays untouched', () => {
+  it('registers all 4 modular detector feature tags with clean metadata and override support', () => {
     const defaults = getDefaultFeatureFlags();
     expect(Object.keys(defaults)).toEqual([
-      'MULTI_FIELD_PROBES',
-      'PASSIVE_TRACKER_AUDIT',
-      'CLICK_TRAP_MONITOR',
-      'AUTO_FIELD_DETECTOR',
+      'CANARY_MULTI_FIELD',
+      'FINGERPRINTING_DETECTOR',
+      'KEYSTROKE_REPLAY_DETECTOR',
+      'IDENTITY_SYNC_DETECTOR',
     ]);
-    for (const val of Object.values(defaults)) {
-      expect(val).toBe(false);
-    }
     expect(isFeatureEnabled('UNKNOWN_FEATURE')).toBe(false);
+    expect(isFeatureEnabled('FINGERPRINTING_DETECTOR')).toBe(true);
+    expect(isFeatureEnabled('FINGERPRINTING_DETECTOR', { FINGERPRINTING_DETECTOR: false })).toBe(false);
   });
 
-  it('supports per-tag overrides and safely gates feature execution with runWithFeature', () => {
+  it('safely gates feature execution with runWithFeature when toggled off or on', () => {
     const featureFn = vi.fn(() => ({ flagged: 3 }));
-    const skipped = runWithFeature('PASSIVE_TRACKER_AUDIT', featureFn, {
+    const skipped = runWithFeature('FINGERPRINTING_DETECTOR', featureFn, {
+      overrides: { FINGERPRINTING_DETECTOR: false },
       fallback: () => ({ flagged: 0 }),
     });
     expect(skipped).toEqual({ flagged: 0 });
     expect(featureFn).not.toHaveBeenCalled();
 
-    const executed = runWithFeature('PASSIVE_TRACKER_AUDIT', featureFn, {
-      overrides: { PASSIVE_TRACKER_AUDIT: true },
+    const executed = runWithFeature('FINGERPRINTING_DETECTOR', featureFn, {
+      overrides: { FINGERPRINTING_DETECTOR: true },
     });
     expect(executed).toEqual({ flagged: 3 });
     expect(featureFn).toHaveBeenCalledTimes(1);
 
-    const listed = listFeatures({ MULTI_FIELD_PROBES: true });
-    expect(listed.find((f) => f.id === 'MULTI_FIELD_PROBES')?.enabled).toBe(true);
-    expect(listed.find((f) => f.id === 'CLICK_TRAP_MONITOR')?.enabled).toBe(false);
-    expect(FEATURE_TAGS.CLICK_TRAP_MONITOR.modulePath).toContain('features/click-trap-monitor.js');
+    const listed = listFeatures({ IDENTITY_SYNC_DETECTOR: false });
+    expect(listed.find((f) => f.id === 'IDENTITY_SYNC_DETECTOR')?.enabled).toBe(false);
+    expect(FEATURE_TAGS.CANARY_MULTI_FIELD.modulePath).toContain('features/canary-probes.js');
   });
 });

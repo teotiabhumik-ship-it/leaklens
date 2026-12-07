@@ -5,6 +5,11 @@ import { matchRequests } from '../engine/matcher.js';
 import { buildTimeline } from '../engine/timeline.js';
 import { buildSummary } from '../engine/summary.js';
 import { compareScans, compareConsentChoices } from '../engine/diff.js';
+import { getDefaultFeatureFlags, isFeatureEnabled, runWithFeature } from '../config/features.js';
+import { analyzeCanaryFlow, generateCanaryPersona } from '../features/canary-probes.js';
+import { analyzeFingerprinting } from '../features/fingerprinting.js';
+import { analyzeKeystrokeAndReplay } from '../features/replay-detector.js';
+import { analyzeIdentitySync } from '../features/identity-sync.js';
 import {
   saveScan,
   listScansForOrigin,
@@ -40,7 +45,24 @@ let activeTraceMeta = {
   origin: '',
   pageUrl: '',
   consentChoice: 'unknown',
+  canaryPersona: null,
 };
+
+let activeProbeTelemetry = {
+  apiEvents: [],
+  listenerEvents: [],
+  mutationEvents: [],
+  storageItems: [],
+};
+
+function resetProbeTelemetry() {
+  activeProbeTelemetry = {
+    apiEvents: [],
+    listenerEvents: [],
+    mutationEvents: [],
+    storageItems: [],
+  };
+}
 
 // Register debugger, tab, and alarm listeners synchronously at startup so MV3 restarts
 // never drop incoming events.
@@ -77,11 +99,29 @@ chrome.runtime.onConnect.addListener((port) => {
 /**
  * Injects the page action helper into all frames of the active tab on demand.
  */
-export async function injectPageEventsScript(tabId) {
-  return chrome.scripting.executeScript({
-    target: { tabId, allFrames: true },
-    files: ['src/content/page-events.js'],
-  });
+export async function injectPageEventsScript(tabId, featureFlags = null) {
+  const tasks = [
+    chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ['src/content/page-events.js'],
+    }),
+  ];
+  const needsMainProbes =
+    isFeatureEnabled('FINGERPRINTING_DETECTOR', featureFlags) ||
+    isFeatureEnabled('KEYSTROKE_REPLAY_DETECTOR', featureFlags) ||
+    isFeatureEnabled('IDENTITY_SYNC_DETECTOR', featureFlags);
+  if (needsMainProbes) {
+    tasks.push(
+      chrome.scripting
+        .executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          files: ['src/content/main-probes.js'],
+        })
+        .catch(() => {})
+    );
+  }
+  return Promise.all(tasks);
 }
 
 async function resolveActiveTab() {
@@ -136,12 +176,39 @@ async function analyzeAndPersistScan(snapshot, records, meta) {
 
   const savedAffiliated = origin ? await getAffiliatedDomains(origin) : [];
   const mergedAffiliated = [...new Set([...savedAffiliated, ...(meta.affiliatedDomains || [])])];
+  const currentSettings = await getSettings().catch(() => ({}));
+  const featureOverrides = {
+    ...getDefaultFeatureFlags(),
+    ...(currentSettings.featureFlags || {}),
+    ...(meta.featureFlags || {}),
+  };
 
   const testEmail = snapshot?.testEmail || '';
   const variants = testEmail ? buildVariants(testEmail) : [];
   const matches = testEmail
     ? await matchRequests(records, variants, { email: testEmail })
     : [];
+
+  // Run body/cookie-dependent modular detectors BEFORE discarding request bodies.
+  const persona = meta.canaryPersona || (testEmail ? generateCanaryPersona({ email: testEmail }) : {});
+  const canaryResult = await runWithFeature(
+    'CANARY_MULTI_FIELD',
+    () => analyzeCanaryFlow(records, persona, { firstPartyUrl: pageUrl || origin }),
+    { overrides: featureOverrides, fallback: null }
+  );
+  const identitySyncResult = runWithFeature(
+    'IDENTITY_SYNC_DETECTOR',
+    () =>
+      analyzeIdentitySync(
+        {
+          records,
+          storageItems: activeProbeTelemetry.storageItems,
+          cnameMap: meta.cnameMap || {},
+        },
+        { firstPartyUrl: pageUrl || origin }
+      ),
+    { overrides: featureOverrides, fallback: null }
+  );
 
   // Immediately strip raw bodies/headers/cookies from captured records in memory.
   capture.discardBodiesAfterMatching();
@@ -152,6 +219,40 @@ async function analyzeAndPersistScan(snapshot, records, meta) {
     firstPartyUrl: pageUrl || origin,
     affiliatedDomains: mergedAffiliated,
   });
+
+  const fingerprintingResult = runWithFeature(
+    'FINGERPRINTING_DETECTOR',
+    () =>
+      analyzeFingerprinting(activeProbeTelemetry.apiEvents, {
+        firstPartyUrl: pageUrl || origin,
+      }),
+    { overrides: featureOverrides, fallback: null }
+  );
+  const replayResult = runWithFeature(
+    'KEYSTROKE_REPLAY_DETECTOR',
+    () =>
+      analyzeKeystrokeAndReplay(
+        {
+          listenerEvents: activeProbeTelemetry.listenerEvents,
+          mutationEvents: activeProbeTelemetry.mutationEvents,
+          records,
+          canaryFindings: summary.findings,
+          markers,
+        },
+        { firstPartyUrl: pageUrl || origin }
+      ),
+    { overrides: featureOverrides, fallback: null }
+  );
+
+  const detectorReport = {
+    featureFlags: featureOverrides,
+    canary: canaryResult
+      ? { summaryText: canaryResult.summaryText, findingsCount: canaryResult.findings.length }
+      : null,
+    fingerprinting: fingerprintingResult,
+    replay: replayResult,
+    identitySync: identitySyncResult,
+  };
 
   const submitUsed = markers.some((m) => m?.name === 'submit_clicked');
   const previousList = origin ? await listScansForOrigin(origin) : [];
@@ -166,6 +267,7 @@ async function analyzeAndPersistScan(snapshot, records, meta) {
     submitUsed,
     headline: summary.headline,
     markers: timeline.markers,
+    detectorReport,
     distinctThirdPartyDomainCount: summary.distinctThirdPartyDomainCount,
     findings: summary.findings,
   });
@@ -176,6 +278,7 @@ async function analyzeAndPersistScan(snapshot, records, meta) {
   return {
     scan: savedScan,
     summary,
+    detectorReport,
     diff,
     scans: allForOrigin,
     consentComparison: buildLatestConsentComparison(allForOrigin),
@@ -214,11 +317,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const fallbackOrigin =
           active.origin ||
           (active.hostname && !active.hostname.startsWith('(') ? `https://${active.hostname}` : '');
+        resetProbeTelemetry();
         activeTraceMeta = {
           origin: message.origin || fallbackOrigin,
           pageUrl: message.pageUrl || active.url || '',
           consentChoice: message.consentChoice || 'unknown',
           affiliatedDomains: Array.isArray(message.affiliatedDomains) ? message.affiliatedDomains : [],
+          canaryPersona: message.canaryPersona || null,
         };
 
         const alreadyConfirmed = activeTraceMeta.origin
@@ -235,6 +340,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           testEmail: message.testEmail,
           domain: message.domain,
         });
+        const settingsNow = await getSettings().catch(() => ({}));
+        const activeFlags = { ...getDefaultFeatureFlags(), ...(settingsNow.featureFlags || {}) };
+        if (
+          isFeatureEnabled('FINGERPRINTING_DETECTOR', activeFlags) ||
+          isFeatureEnabled('KEYSTROKE_REPLAY_DETECTOR', activeFlags) ||
+          isFeatureEnabled('IDENTITY_SYNC_DETECTOR', activeFlags)
+        ) {
+          chrome.scripting
+            ?.executeScript?.({
+              target: { tabId: targetTabId, allFrames: true },
+              world: 'MAIN',
+              files: ['src/content/main-probes.js'],
+            })
+            .catch(() => {});
+        }
         if (!activeTraceMeta.origin && status.origin) {
           activeTraceMeta.origin = status.origin;
         }
@@ -408,12 +528,47 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           reminderEnabled: Boolean(origin && settings.weeklyReminders?.[origin]?.enabled),
           originConfirmed: Boolean(origin && settings.confirmedOrigins?.includes(origin)),
           confirmedOrigins: settings.confirmedOrigins || [],
+          featureFlags: { ...getDefaultFeatureFlags(), ...(settings.featureFlags || {}) },
         });
       } catch (error) {
         sendResponse({ ok: false, error: error.message || String(error) });
       }
     })();
     return true;
+  }
+
+  if (message?.type === 'settings:saveFeatureFlags') {
+    (async () => {
+      try {
+        const settings = await saveSettings({ featureFlags: message.featureFlags || {} });
+        sendResponse({
+          ok: true,
+          featureFlags: { ...getDefaultFeatureFlags(), ...(settings.featureFlags || {}) },
+        });
+      } catch (error) {
+        sendResponse({ ok: false, error: error.message || String(error) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === 'probe:event') {
+    const evt = message.event;
+    if (evt?.kind === 'fp_api' && activeProbeTelemetry.apiEvents.length < 500) {
+      activeProbeTelemetry.apiEvents.push(evt);
+    } else if (evt?.kind === 'listener_attach' && activeProbeTelemetry.listenerEvents.length < 500) {
+      activeProbeTelemetry.listenerEvents.push(evt);
+    } else if (evt?.kind === 'dom_mutation' && activeProbeTelemetry.mutationEvents.length < 500) {
+      activeProbeTelemetry.mutationEvents.push(evt);
+    } else if (evt?.kind === 'storage_snapshot' && Array.isArray(evt.items)) {
+      for (const item of evt.items) {
+        if (activeProbeTelemetry.storageItems.length < 100) {
+          activeProbeTelemetry.storageItems.push(item);
+        }
+      }
+    }
+    sendResponse({ ok: true });
+    return false;
   }
 
   if (message?.type === 'settings:revokeOrigin') {
