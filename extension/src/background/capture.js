@@ -268,6 +268,7 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
   const wsMetaByKey = new Map();
   const frameUrlBySessionAndFrame = new Map();
   const pendingBodyFetches = new Set();
+  const childSessionIds = new Set();
   const listenersBound = { value: false };
   const statusSubscribers = new Set();
   let markerDeriver = null;
@@ -396,10 +397,18 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
       const childSessionId = params?.sessionId;
       if (childSessionId) {
         const type = params?.targetInfo?.type;
+        if (type === 'iframe' || type === 'page') {
+          childSessionIds.add(childSessionId);
+        }
         const childTarget = { tabId: source.tabId, sessionId: childSessionId };
         const shouldRecurse = type === 'iframe' || type === 'page';
         enableSessionDomains(childTarget, shouldRecurse);
       }
+      return;
+    }
+
+    if (method === 'Target.detachedFromTarget' && params?.sessionId) {
+      childSessionIds.delete(params.sessionId);
       return;
     }
 
@@ -631,6 +640,7 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
     pendingExtraInfoByKey.clear();
     wsMetaByKey.clear();
     frameUrlBySessionAndFrame.clear();
+    childSessionIds.clear();
     focusedFieldActive = false;
     initMarkerDeriver();
 
@@ -780,18 +790,28 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
   }
 
   async function checkActiveElementEditableViaCdp(tabId) {
-    try {
-      const res = await chromeApi.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
-        expression:
-          '(() => { const el = document.activeElement; if (!el) return null; return { tag: (el.tagName || "").toLowerCase(), type: (el.type || "").toLowerCase(), name: el.name || "", id: el.id || "", isContentEditable: Boolean(el.isContentEditable) }; })()',
-        returnByValue: true,
-      });
-      const hint = res?.result?.value;
-      if (!hint || !isEditableFieldHint(hint)) return null;
-      return hint;
-    } catch {
-      return null;
+    const targets = [{ tabId }];
+    for (const sid of childSessionIds) {
+      targets.push({ tabId, sessionId: sid });
     }
+    const expr =
+      '(() => { const el = document.activeElement; if (!el) return null; const hint = { tag: (el.tagName || "").toLowerCase(), type: (el.type || "").toLowerCase(), name: el.name || "", id: el.id || "", isContentEditable: Boolean(el.isContentEditable) }; if (hint.tag === "input" || hint.tag === "textarea" || hint.isContentEditable) { try { el.focus(); } catch {} } return hint; })()';
+
+    for (const cmdTarget of targets) {
+      try {
+        const res = await chromeApi.debugger.sendCommand(cmdTarget, 'Runtime.evaluate', {
+          expression: expr,
+          returnByValue: true,
+        });
+        const hint = res?.result?.value;
+        if (hint && isEditableFieldHint(hint)) {
+          return hint;
+        }
+      } catch {
+        // Ignore detached child targets.
+      }
+    }
+    return null;
   }
 
   /**
@@ -830,6 +850,8 @@ export function createCaptureController(chromeApi = globalThis.chrome, controlle
     notifySubscribers();
 
     try {
+      // Return focus to the inspected tab so Side Panel button click never drops key events
+      await chromeApi.debugger.sendCommand({ tabId }, 'Page.bringToFront').catch(() => {});
       for (let i = 0; i < targetEmail.length; i++) {
         if (!state.active || state.tabId !== tabId) {
           throw new Error('Capture stopped before typing finished.');
